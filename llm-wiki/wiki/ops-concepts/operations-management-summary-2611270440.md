@@ -189,25 +189,44 @@ updated: 2026-11-27
 - **Joint auditing**: Accord & Alliance on factory safety in Bangladesh. **Audit sharing**: International Pharmaceutical Supply Chain Consortium.
 - Penalty-lever interactions: raising the **goodwill cost** of being caught makes *every* scheme more effective; reducing inspection cost helps little when goodwill costs are already high.
 
-## Key formulas  
+## Key formulas
 
-| Formula | Description | Symbols |
-|---------|-------------|---------|
-| **Simple Moving Average (SMA)** | Average of the last *n* observations | \( \text{SMA}_t = \frac{1}{n}\sum_{i=0}^{n-1} D_{t-i} \) |
-| **Weighted Moving Average (WMA)** | Weighted average where recent periods have higher importance | \( \text{WMA}_t = \sum_{i=0}^{n-1} w_i D_{t-i} \), \( \sum w_i = 1 \) |
-| **Exponential Smoothing** | Recursive forecast that blends latest actual with previous forecast | \( F_{t+1} = \alpha D_t + (1-\alpha)F_t \) |
-| **Mean Absolute Deviation (MAD)** | Average absolute forecast error | \( \text{MAD} = \frac{1}{N}\sum_{t=1}^{N} |D_t - F_t| \) |
-| **Mean Squared Error (MSE)** | Average squared forecast error | \( \text{MSE} = \frac{1}{N}\sum_{t=1}^{N} (D_t - F_t)^2 \) |
-| **Seasonal factor** | Ratio of season‑average to overall average | \( S_j = \frac{\overline{D}_j}{\overline{D}} \) |
-| **Linear regression (trend)** | Least‑squares line fitting demand over time | \( y = A + Bx \) where \( B = \frac{\sum (x_i-\bar{x})(y_i-\bar{y})}{\sum (x_i-\bar{x})^2} \) and \( A = \bar{y} - B\bar{x} \) |
-| **Re‑seasonalized forecast** | Combine trend forecast with seasonal index | \( F_{t}^{\text{final}} = (A + Bx_t) \times S_{j(t)} \) |
-| **POQ optimal order quantity** (simplified) | Balances holding and ordering costs over a fixed review period | \( Q^* = \sqrt{\frac{2DS}{h(1 - d/p)}} \) where *D* = demand per period, *S* = ordering cost, *h* = holding cost per unit, *d* = demand rate, *p* = production rate. |
-| **Newsvendor critical ratio** | Optimal in-stock probability / service level | \( F(Q^*) = \dfrac{C_u}{C_u + C_o} \), with \(C_u=\text{price}-\text{cost}\), \(C_o=\text{cost}-\text{salvage}\) |
-| **Newsvendor order (Normal demand)** | Optimal order = mean + safety stock | \( Q^* = \mu + z\sigma \), \(z\) read from the critical ratio |
-| **MRP net requirement** | What is actually needed before lot-sizing | \( NR = \max\{GR - SR - OH_{k-1},\ 0\} \) |
-| **MRP on-hand roll-forward** | End-of-period inventory | \( OH_k = OH_{k-1} + SR + PR - GR \) |
-| **SPC x̄ control limits** | Monitor the process mean | \( \bar{\bar{x}} \pm A_2\bar{R} \) |
-| **SPC R control limits** | Monitor process variability | \( UCL = D_4\bar{R},\ LCL = D_3\bar{R} \) |
-| **Process capability** | σ's between mean and spec; higher ⇒ fewer defects | \( C_p = \dfrac{USL - LSL}{6\sigma} \), with \( \sigma = \bar{R}/d_2 \) |
+> As written in the course materials. $A_t$ = actual demand, $F_t$ = forecast, $e_t$ = forecast error, $n$ = number of periods.
 
-*All symbols are defined in the table; where a symbol appears in multiple formulas (e.g., *D* for demand), the meaning remains consistent.*
+**Forecasting — exponential smoothing**
+
+$$F_t = \alpha A_{t-1} + (1-\alpha)F_{t-1} = F_{t-1} + \alpha\,(A_{t-1}-F_{t-1})$$
+
+**Forecasting — moving averages**
+
+$$\text{SMA} = \frac{A_{t-1}+A_{t-2}+\cdots+A_{t-N}}{N}, \qquad \text{WMA} = \sum_i w_i\,A_{t-i}\ \ \left(\textstyle\sum_i w_i = 1\right)$$
+
+**Forecast error metrics**
+
+$$e_t = A_t - F_t,\qquad MAD=\frac{1}{n}\sum|e_t|,\qquad MSE=\frac{1}{n}\sum e_t^{2},\qquad MAPE=\frac{1}{n}\sum\frac{|e_t|}{|A_t|}\times100\%$$
+
+**Trend — linear regression (least squares)**
+
+$$Y = a + bX,\qquad b=\frac{\sum xy - n\,\bar{x}\,\bar{y}}{\sum x^{2}-n\,\bar{x}^{2}},\qquad a=\bar{y}-b\,\bar{x}$$
+
+**Seasonality — seasonal factor**
+
+$$S_i=\frac{\text{average demand in season } i}{\text{overall average demand}},\qquad \sum_i S_i=(\text{number of seasons})$$
+
+Final forecast = de-seasonalize → fit the trend line → multiply the trend forecast back by $S_i$.
+
+**Newsvendor — critical ratio & optimal order**
+
+$$F(Q^*)=P(D\le Q^*)=\frac{C_u}{C_u+C_o},\qquad C_u=\text{price}-\text{cost},\ \ C_o=\text{cost}-\text{salvage}$$
+
+$$Q^* = \mu + z\,\sigma\quad(\text{Normal demand};\ z\text{ from the critical ratio})$$
+
+**MRP — explosion**
+
+$$NR=\max\{\,GR-SR-OH_{k-1},\,0\,\},\qquad OH_k=OH_{k-1}+SR+PR-GR$$
+
+**SPC — control charts & capability**
+
+$$\bar{\bar{x}}\pm A_2\bar{R}\ \ (\bar{x}\text{ chart}),\qquad UCL=D_4\bar{R},\ \ LCL=D_3\bar{R}\ \ (R\text{ chart})$$
+
+$$C_p=\frac{USL-LSL}{6\sigma},\qquad \sigma=\bar{R}/d_2$$
