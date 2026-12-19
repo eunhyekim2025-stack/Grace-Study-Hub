@@ -13,7 +13,8 @@
 //   ADD_SECRET     — shared password (same one the modal sends)
 //   GROQ_API_KEY   — optional; free key from console.groq.com. If absent, the
 //                    subject is created without AI.
-//   GROQ_MODEL     — optional; defaults to llama-3.3-70b-versatile
+//   GROQ_MODEL     — optional; defaults to openai/gpt-oss-120b (this Groq
+//                    account only has access to the openai/gpt-oss-* models)
 //
 // Runtime: Node (global fetch + Buffer, no npm dependencies).
 
@@ -62,7 +63,7 @@ async function generate(name, apiKey) {
     `- "quiz": an array of exactly 5 objects, each {"q": "<short concept-check question>", "a": "<brief 1-2 sentence answer>"}.\n\n` +
     `Keep it accurate, student-friendly, and specific to "${name}". Output valid JSON only — no prose outside the object.`
 
-  const model = process.env.GROQ_MODEL || "llama-3.3-70b-versatile"
+  const model = process.env.GROQ_MODEL || "openai/gpt-oss-120b"
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
@@ -191,41 +192,55 @@ export default async function handler(req, res) {
   if (newIndex !== indexFile.text) files.push({ path: INDEX_MD, content: newIndex })
 
   // ── One atomic commit via the Git Trees API ──
+  // Retried on a lost race: if another site write (an upload, a note save)
+  // moves the branch head first, GitHub rejects the ref update with "<branch>
+  // is at <sha> but expected <sha>". Rebuilding on the new head is safe here —
+  // the tree is recomputed from `files` each attempt. Same loop as /api/add.
   try {
-    const refRes = await gh(`/repos/${REPO}/git/ref/heads/${BRANCH}`, token)
-    const ref = await refRes.json()
-    const baseSha = ref.object.sha
-    const baseCommit = await (await gh(`/repos/${REPO}/git/commits/${baseSha}`, token)).json()
+    let commit = null
+    let lastConflict = null
+    for (let attempt = 1; attempt <= 3 && !commit; attempt++) {
+      const refRes = await gh(`/repos/${REPO}/git/ref/heads/${BRANCH}`, token)
+      const ref = await refRes.json()
+      const baseSha = ref.object.sha
+      const baseCommit = await (await gh(`/repos/${REPO}/git/commits/${baseSha}`, token)).json()
 
-    const treeRes = await gh(`/repos/${REPO}/git/trees`, token, {
-      method: "POST",
-      body: JSON.stringify({
-        base_tree: baseCommit.tree.sha,
-        tree: files.map((f) => ({ path: f.path, mode: "100644", type: "blob", content: f.content })),
-      }),
-    })
-    const tree = await treeRes.json()
-    if (!treeRes.ok) throw new Error(tree.message || "tree error")
+      const treeRes = await gh(`/repos/${REPO}/git/trees`, token, {
+        method: "POST",
+        body: JSON.stringify({
+          base_tree: baseCommit.tree.sha,
+          tree: files.map((f) => ({ path: f.path, mode: "100644", type: "blob", content: f.content })),
+        }),
+      })
+      const tree = await treeRes.json()
+      if (!treeRes.ok) throw new Error(tree.message || "tree error")
 
-    const commitRes = await gh(`/repos/${REPO}/git/commits`, token, {
-      method: "POST",
-      body: JSON.stringify({
-        message: `Add subject: ${name} (via site)`,
-        tree: tree.sha,
-        parents: [baseSha],
-      }),
-    })
-    const commit = await commitRes.json()
-    if (!commitRes.ok) throw new Error(commit.message || "commit error")
+      const commitRes = await gh(`/repos/${REPO}/git/commits`, token, {
+        method: "POST",
+        body: JSON.stringify({
+          message: `Add subject: ${name} (via site)`,
+          tree: tree.sha,
+          parents: [baseSha],
+        }),
+      })
+      const made = await commitRes.json()
+      if (!commitRes.ok) throw new Error(made.message || "commit error")
 
-    const updateRes = await gh(`/repos/${REPO}/git/refs/heads/${BRANCH}`, token, {
-      method: "PATCH",
-      body: JSON.stringify({ sha: commit.sha }),
-    })
-    if (!updateRes.ok) {
-      const u = await updateRes.json()
-      throw new Error(u.message || "ref update error")
+      const updateRes = await gh(`/repos/${REPO}/git/refs/heads/${BRANCH}`, token, {
+        method: "PATCH",
+        body: JSON.stringify({ sha: made.sha }),
+      })
+      if (updateRes.ok) {
+        commit = made
+        break
+      }
+      const u = await updateRes.json().catch(() => ({}))
+      const err = u.message || "ref update error"
+      if (!/but expected|fast forward/i.test(err)) throw new Error(err)
+      lastConflict = err
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 400 * attempt))
     }
+    if (!commit) throw new Error(`${lastConflict} — the branch kept moving under us; try again.`)
 
     return res.status(200).json({ ok: true, slug, term, aiSkipped, commit: commit.sha })
   } catch (e) {
